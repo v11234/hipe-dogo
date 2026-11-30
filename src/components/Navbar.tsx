@@ -1,42 +1,93 @@
-import { UserButton } from "@clerk/nextjs";
-import { currentUser } from "@clerk/nextjs/server";
+import Link from "next/link";
 import Image from "next/image";
+import { UserButton } from "@clerk/nextjs";
+import { Bell, Calendar } from "lucide-react";
+import prisma from "@/lib/prisma";
+import { AuthContext } from "@/lib/auth";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { MobileNav } from "@/components/MobileNav";
+import { Badge } from "@/components/ui/badge";
 
-const Navbar = async () => {
-  const user = await currentUser();
+export default async function Navbar({ ctx }: { ctx: AuthContext }) {
+  let unreadCount = 0;
+  let currentSemester: {
+    name: string;
+    academicYear: { name: string };
+  } | null = null;
+
+  try {
+    const [count, sem] = await Promise.all([
+      prisma.notification.count({
+        where: { userId: ctx.userId, isRead: false },
+      }),
+      prisma.semester.findFirst({
+        where: { isCurrent: true },
+        select: { name: true, academicYear: { select: { name: true } } },
+      }),
+    ]);
+    unreadCount = count;
+    currentSemester = sem;
+  } catch (err) {
+    console.error("[Navbar] Database momentarily unreachable:", err);
+  }
+
   return (
-    <div className="flex items-center justify-between p-4">
-      {/* SEARCH BAR */}
-      <div className="hidden md:flex items-center gap-2 text-xs rounded-full ring-[1.5px] ring-gray-300 px-2">
-        <Image src="/search.png" alt="" width={14} height={14} />
-        <input
-          type="text"
-          placeholder="Search..."
-          className="w-[200px] p-2 bg-transparent outline-none"
-        />
-      </div>
-      {/* ICONS AND USER */}
-      <div className="flex items-center gap-6 justify-end w-full">
-        <div className="bg-white rounded-full w-7 h-7 flex items-center justify-center cursor-pointer">
-          <Image src="/message.png" alt="" width={20} height={20} />
-        </div>
-        <div className="bg-white rounded-full w-7 h-7 flex items-center justify-center cursor-pointer relative">
-          <Image src="/announcement.png" alt="" width={20} height={20} />
-          <div className="absolute -top-3 -right-3 w-5 h-5 flex items-center justify-center bg-purple-500 text-white rounded-full text-xs">
-            1
+    <header className="z-30 flex h-16 shrink-0 items-center justify-between gap-2 border-b bg-card px-3 sm:gap-4 sm:px-4 md:px-6">
+      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+        <MobileNav role={ctx.role} />
+        <Link
+          href={`/${ctx.role.toLowerCase()}`}
+          className="overflow-hidden rounded bg-white px-1 py-0.5 ring-1 ring-border lg:hidden"
+        >
+          <Image
+            src="/hipe-logo.jpg"
+            alt="HIPE"
+            width={88}
+            height={26}
+            className="h-6 w-auto object-contain"
+          />
+        </Link>
+        {currentSemester ? (
+          <div className="hidden items-center gap-2 truncate rounded-full border bg-muted/60 px-3 py-1 text-xs font-medium text-foreground md:flex">
+            <Calendar className="h-3.5 w-3.5 shrink-0 text-primary" />
+            <span className="truncate">
+              {currentSemester.academicYear.name} &middot; {currentSemester.name}
+            </span>
           </div>
-        </div>
-        <div className="flex flex-col">
-          <span className="text-xs leading-3 font-medium">John Doe</span>
-          <span className="text-[10px] text-gray-500 text-right">
-            {user?.publicMetadata?.role as string}
+        ) : (
+          <span className="hidden text-xs text-muted-foreground md:inline">
+            No active academic session
           </span>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2 sm:gap-3">
+        <ThemeToggle />
+
+        <Link
+          href="/notifications"
+          className="relative flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          aria-label="Notifications"
+        >
+          <Bell className="h-4 w-4" />
+          {unreadCount > 0 && (
+            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
+          )}
+        </Link>
+
+        <div className="hidden flex-col items-end leading-tight sm:flex">
+          <span className="text-sm font-medium text-foreground">
+            {ctx.displayName}
+          </span>
+          <Badge variant="secondary" className="mt-0.5 px-1.5 py-0 text-[10px]">
+            {ctx.role}
+          </Badge>
         </div>
-        {/* <Image src="/avatar.png" alt="" width={36} height={36} className="rounded-full"/> */}
+
         <UserButton />
       </div>
-    </div>
+    </header>
   );
-};
-
-export default Navbar;
+}

@@ -2,10 +2,67 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  :root {
+    --background: 145 20% 98%;
+    --foreground: 150 25% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 150 25% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 150 25% 10%;
+    --primary: 148 57% 18%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 145 20% 93%;
+    --secondary-foreground: 150 30% 14%;
+    --muted: 145 16% 93%;
+    --muted-foreground: 150 10% 42%;
+    --accent: 40 90% 92%;
+    --accent-foreground: 148 57% 16%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 145 16% 87%;
+    --input: 145 16% 87%;
+    --ring: 148 57% 22%;
+    --radius: 0.625rem;
+  }
+
+  .dark {
+    --background: 150 24% 6%;
+    --foreground: 145 20% 96%;
+    --card: 150 22% 9%;
+    --card-foreground: 145 20% 96%;
+    --popover: 150 22% 9%;
+    --popover-foreground: 145 20% 96%;
+    --primary: 148 52% 38%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 150 18% 15%;
+    --secondary-foreground: 145 20% 96%;
+    --muted: 150 18% 15%;
+    --muted-foreground: 145 12% 65%;
+    --accent: 40 60% 18%;
+    --accent-foreground: 40 95% 75%;
+    --destructive: 0 63% 45%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 150 16% 18%;
+    --input: 150 16% 18%;
+    --ring: 148 52% 42%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
+
+/* react-calendar enterprise styling */
 .react-calendar {
   width: 100% !important;
   border: none !important;
-  font-family: "Inter", sans-serif !important;
+  background: transparent !important;
+  font-family: inherit !important;
 }
 
 .react-calendar__navigation__label__labelText {
@@ -13,8 +70,14 @@
 }
 
 .react-calendar__tile--active {
-  background-color: #c3ebfa !important;
-  color: black !important;
+  background-color: hsl(var(--primary)) !important;
+  color: hsl(var(--primary-foreground)) !important;
+  border-radius: 0.5rem;
+}
+
+/* react-big-calendar enterprise styling */
+.rbc-calendar {
+  font-family: inherit !important;
 }
 
 .rbc-btn-group:first-child {
@@ -23,7 +86,8 @@
 
 .rbc-toolbar-label {
   text-align: right !important;
-  padding: 0px 20px !important;
+  padding: 0 16px !important;
+  font-weight: 600;
 }
 
 .rbc-btn-group:last-child {
@@ -31,78 +95,43 @@
 }
 
 .rbc-btn-group:last-child button {
-  border: none !important;
-  background-color: #f1f0ff !important;
-  margin-left: 2px !important;
+  border: 1px solid hsl(var(--border)) !important;
+  background-color: hsl(var(--secondary)) !important;
+  color: hsl(var(--foreground)) !important;
+  margin-left: 4px !important;
+  border-radius: 6px !important;
 }
 
 .rbc-toolbar button.rbc-active {
-  background-color: #dbdafe !important;
+  background-color: hsl(var(--primary)) !important;
+  color: hsl(var(--primary-foreground)) !important;
   box-shadow: none !important;
 }
 
 .rbc-time-view {
-  border-color: #eee !important;
+  border-color: hsl(var(--border)) !important;
+  border-radius: 0.5rem;
+  overflow: hidden;
 }
 
-.rbc-time-header {
-  display: none !important;
-}
-
-.rbc-time-content {
-  border: none !important;
-}
-
-.rbc-time-gutter.rbc-time-column {
-  font-size: 12px !important;
-}
-
-.rbc-time-gutter.rbc-time-column .rbc-timeslot-group {
-  padding: 0px 20px !important;
-}
-
+.rbc-time-header,
+.rbc-time-content,
+.rbc-day-slot .rbc-time-slot,
 .rbc-timeslot-group {
-  background-color: #f7fdff !important;
-}
-
-.rbc-day-slot {
-  font-size: 14px !important;
+  border-color: hsl(var(--border)) !important;
 }
 
 .rbc-event {
   border: none !important;
-  color: black !important;
-  padding: 10px !important;
-  margin: 10px !important;
-  width: 99% !important;
+  border-left: 3px solid hsl(var(--primary)) !important;
+  background-color: hsl(var(--primary) / 0.12) !important;
+  color: hsl(var(--foreground)) !important;
+  padding: 6px 8px !important;
+  border-radius: 6px !important;
 }
 
-.rbc-event:nth-child(1) {
-  background-color: #e2f8ff !important;
-}
-.rbc-event:nth-child(2) {
-  background-color: #fefce8 !important;
-}
-.rbc-event:nth-child(3) {
-  background-color: #f2f1ff !important;
-}
-.rbc-event:nth-child(4) {
-  background-color: #fdf2fb !important;
-}
-.rbc-event:nth-child(5) {
-  background-color: #e2f8ff !important;
-}
-.rbc-event:nth-child(6) {
-  background-color: #fefce8 !important;
-}
-.rbc-event:nth-child(7) {
-  background-color: #f2f1ff !important;
-}
-.rbc-event:nth-child(8) {
-  background-color: #fdf2fb !important;
-}
-
-.rbc-event-label{
-  color: gray !important;
-  margin-bottom: 5px;
+.rbc-event-label {
+  color: hsl(var(--muted-foreground)) !important;
+  font-size: 11px !important;
+  margin-bottom: 2px;
 }
