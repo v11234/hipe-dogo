@@ -88,7 +88,7 @@ export function CreateLecturerButton({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="staffId">Staff ID</Label>
-              <Input id="staffId" name="staffId" placeholder="AIU-LEC-003" required />
+              <Input id="staffId" name="staffId" placeholder="HIPE-LEC-003" required />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="email">Email</Label>
@@ -97,12 +97,12 @@ export function CreateLecturerButton({
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="username">Username</Label>
-              <Input id="username" name="username" required />
+              <Label htmlFor="username">Username (min 4 chars, no dots)</Label>
+              <Input id="username" name="username" minLength={4} placeholder="dr_john_doe" required />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="password">Initial Password</Label>
-              <Input id="password" name="password" type="password" defaultValue="University@2026!" />
+              <Input id="password" name="password" type="password" defaultValue="HipeLecturer@2026!" />
             </div>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

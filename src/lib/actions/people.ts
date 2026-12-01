@@ -16,18 +16,18 @@ import { ActionResult } from "@/lib/types";
 
 const lecturerSchema = z.object({
   id: z.string().optional(),
-  username: z.string().trim().min(3).max(40),
-  password: z.string().min(8).optional().or(z.literal("")),
-  staffId: z.string().trim().min(3).max(30),
-  firstName: z.string().trim().min(2),
-  lastName: z.string().trim().min(2),
-  email: z.string().email(),
+  username: z.string().trim().min(4, "Username must be at least 4 characters").max(40),
+  password: z.string().min(8, "Password must be at least 8 characters").optional().or(z.literal("")),
+  staffId: z.string().trim().min(2, "Staff ID is required").max(30),
+  firstName: z.string().trim().min(2, "First name is required"),
+  lastName: z.string().trim().min(2, "Last name is required"),
+  email: z.string().email("Valid email address is required"),
   phone: z.string().trim().optional(),
   address: z.string().trim().optional(),
   sex: z.nativeEnum(UserSex),
   title: z.string().trim().optional(),
   specialization: z.string().trim().optional(),
-  departmentId: z.string().min(1),
+  departmentId: z.string().min(1, "Please select a department"),
 });
 
 export async function saveLecturer(
@@ -63,7 +63,19 @@ export async function saveLecturer(
       return { success: true, data: { id: updated.id }, message: "Lecturer updated." };
     }
 
-    // Create or link Clerk user (sanitize username: no dots allowed in Clerk)
+    // Pre-check duplicates in Neon DB for clear messages before calling Clerk
+    const [existingStaff, existingEmail] = await Promise.all([
+      prisma.lecturer.findUnique({ where: { staffId: data.staffId }, select: { id: true } }),
+      prisma.lecturer.findUnique({ where: { email: data.email }, select: { id: true } }),
+    ]);
+    if (existingStaff) {
+      return { success: false, error: `Staff ID "${data.staffId}" is already assigned to another lecturer.` };
+    }
+    if (existingEmail) {
+      return { success: false, error: `A lecturer with email "${data.email}" already exists.` };
+    }
+
+    // Create or link Clerk user (sanitize username: Clerk only allows a-z, 0-9, _, -)
     const cleanUsername = data.username.toLowerCase().replace(/[^a-z0-9_-]/g, "_");
     let clerkUserId = `local_lec_${Date.now()}`;
     if (process.env.CLERK_SECRET_KEY) {
@@ -80,7 +92,7 @@ export async function saveLecturer(
         const clerkUser = await client.users.createUser({
           username: cleanUsername,
           emailAddress: [data.email],
-          password: data.password || "ApexLecturer@2026!",
+          password: data.password || "HipeLecturer@2026!",
           skipPasswordChecks: true,
           firstName: data.firstName,
           lastName: data.lastName,
@@ -90,10 +102,42 @@ export async function saveLecturer(
       }
     }
 
-    const created = await prisma.user.create({
-      data: {
+    const created = await prisma.user.upsert({
+      where: { id: clerkUserId },
+      update: {
+        role: Role.LECTURER,
+        lecturer: {
+          upsert: {
+            update: {
+              staffId: data.staffId,
+              firstName: data.firstName,
+              lastName: data.lastName,
+              email: data.email,
+              phone: data.phone || null,
+              address: data.address || null,
+              sex: data.sex,
+              title: data.title || "Dr.",
+              specialization: data.specialization || null,
+              departmentId: data.departmentId,
+            },
+            create: {
+              staffId: data.staffId,
+              firstName: data.firstName,
+              lastName: data.lastName,
+              email: data.email,
+              phone: data.phone || null,
+              address: data.address || null,
+              sex: data.sex,
+              title: data.title || "Dr.",
+              specialization: data.specialization || null,
+              departmentId: data.departmentId,
+            },
+          },
+        },
+      },
+      create: {
         id: clerkUserId,
-        username: data.username,
+        username: cleanUsername,
         email: data.email,
         role: Role.LECTURER,
         lecturer: {
@@ -128,10 +172,24 @@ export async function saveLecturer(
       data: { id: created.lecturer!.id },
       message: "Lecturer account created.",
     };
-  } catch (err) {
+  } catch (err: unknown) {
+    console.error("[saveLecturer]", err);
+    if (err instanceof z.ZodError) {
+      return {
+        success: false,
+        error: err.issues[0]?.message || "Please check all required lecturer fields.",
+      };
+    }
+    const clerkErr = err as {
+      errors?: { longMessage?: string; message?: string }[];
+    };
+    const msg =
+      clerkErr?.errors?.[0]?.longMessage ||
+      clerkErr?.errors?.[0]?.message ||
+      (err instanceof Error ? err.message : "Failed to save lecturer");
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to save lecturer",
+      error: msg,
     };
   }
 }
