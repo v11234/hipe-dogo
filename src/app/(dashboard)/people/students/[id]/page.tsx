@@ -18,7 +18,10 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { EditStudentButton } from "@/components/people/PeopleForms";
+import {
+  EditStudentButton,
+  ResetPasswordButton,
+} from "@/components/people/PeopleForms";
 import { formatCurrencyXAF, formatDate, formatDateTime } from "@/lib/types";
 
 export default async function StudentDetailPage({
@@ -106,6 +109,10 @@ export default async function StudentDetailPage({
               programmes={programmes}
               levels={levels}
               label="Edit Student"
+            />
+            <ResetPasswordButton
+              userId={student.userId}
+              userName={`${student.firstName} ${student.lastName}`}
             />
             <Button asChild size="sm">
               <a href={`/api/pdf/transcript/${student.id}`}>

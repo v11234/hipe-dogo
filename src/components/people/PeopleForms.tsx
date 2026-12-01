@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { AcademicStatus, AdminPermission, UserSex } from "@prisma/client";
-import { Check, Pencil, X } from "lucide-react";
+import { Check, KeyRound, Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +22,7 @@ import {
   deleteLecturer,
   updateStudent,
   updateAdminPermissions,
+  resetUserPassword,
 } from "@/lib/actions/people";
 import {
   createAdmission,
@@ -626,6 +627,77 @@ export function AdmissionReviewButtons({ admissionId }: { admissionId: string })
         Reject
       </Button>
     </div>
+  );
+}
+
+export function ResetPasswordButton({
+  userId,
+  userName,
+}: {
+  userId: string;
+  userName: string;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const [password, setPassword] = React.useState("");
+  const [loading, setLoading] = React.useState(false);
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline">
+          <KeyRound className="h-3.5 w-3.5" />
+          Reset Password
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Reset Password</DialogTitle>
+          <DialogDescription>
+            Set a new login password for {userName}.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setLoading(true);
+            const res = await resetUserPassword({
+              userId,
+              newPassword: password,
+            });
+            setLoading(false);
+            if (res.success) {
+              toast.success(res.message);
+              setPassword("");
+              setOpen(false);
+            } else {
+              toast.error(res.error);
+            }
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="admin-new-pass">New Password (min 8 chars)</Label>
+            <Input
+              id="admin-new-pass"
+              type="text"
+              minLength={8}
+              required
+              placeholder="e.g. HipeReset@2026!"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={loading}>
+              {loading ? "Resetting..." : "Update Password"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

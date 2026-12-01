@@ -346,3 +346,54 @@ export async function updateOwnProfile(input: {
     };
   }
 }
+
+export async function resetUserPassword(input: {
+  userId: string;
+  newPassword: string;
+}): Promise<ActionResult> {
+  try {
+    const ctx = await requireAdminPermission(AdminPermission.MANAGE_USERS);
+    if (!input.newPassword || input.newPassword.length < 8) {
+      return {
+        success: false,
+        error: "New password must be at least 8 characters.",
+      };
+    }
+
+    if (
+      !process.env.CLERK_SECRET_KEY ||
+      input.userId.startsWith("seed_") ||
+      input.userId.startsWith("local_")
+    ) {
+      return {
+        success: false,
+        error: "This account is not linked to a live Clerk user yet.",
+      };
+    }
+
+    const client = await clerkClient();
+    await client.users.updateUser(input.userId, {
+      password: input.newPassword,
+      skipPasswordChecks: true,
+    });
+
+    await logAuditEvent({
+      actorId: ctx.userId,
+      action: "ADMIN_RESET_PASSWORD",
+      entityType: "User",
+      entityId: input.userId,
+    });
+
+    return { success: true, message: "Password reset successfully." };
+  } catch (err: unknown) {
+    console.error("[resetUserPassword]", err);
+    const clerkErr = err as {
+      errors?: { longMessage?: string; message?: string }[];
+    };
+    const msg =
+      clerkErr?.errors?.[0]?.longMessage ||
+      clerkErr?.errors?.[0]?.message ||
+      (err instanceof Error ? err.message : "Failed to reset password");
+    return { success: false, error: msg };
+  }
+}

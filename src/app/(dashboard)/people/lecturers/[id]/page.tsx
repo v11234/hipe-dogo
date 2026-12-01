@@ -17,7 +17,10 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { EditLecturerButton } from "@/components/people/PeopleForms";
+import {
+  EditLecturerButton,
+  ResetPasswordButton,
+} from "@/components/people/PeopleForms";
 import { formatDate } from "@/lib/types";
 
 export default async function LecturerDetailPage({
@@ -87,11 +90,17 @@ export default async function LecturerDetailPage({
         title={`${lecturer.title ?? ""} ${lecturer.firstName} ${lecturer.lastName}`.trim()}
         description={`${lecturer.staffId} · ${lecturer.department.name} · ${lecturer.department.faculty.name}`}
         actions={
-          <EditLecturerButton
-            lecturer={{ ...lecturer, username: lecturer.user.username }}
-            departments={departments}
-            label="Edit Lecturer"
-          />
+          <>
+            <EditLecturerButton
+              lecturer={{ ...lecturer, username: lecturer.user.username }}
+              departments={departments}
+              label="Edit Lecturer"
+            />
+            <ResetPasswordButton
+              userId={lecturer.userId}
+              userName={`${lecturer.firstName} ${lecturer.lastName}`}
+            />
+          </>
         }
       />
 
