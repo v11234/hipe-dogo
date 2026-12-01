@@ -63,19 +63,31 @@ export async function saveLecturer(
       return { success: true, data: { id: updated.id }, message: "Lecturer updated." };
     }
 
-    // Create Clerk user (with graceful fallback for local dev without Clerk secret)
+    // Create or link Clerk user (sanitize username: no dots allowed in Clerk)
+    const cleanUsername = data.username.toLowerCase().replace(/[^a-z0-9_-]/g, "_");
     let clerkUserId = `local_lec_${Date.now()}`;
     if (process.env.CLERK_SECRET_KEY) {
       const client = await clerkClient();
-      const clerkUser = await client.users.createUser({
-        username: data.username,
+      const existing = await client.users.getUserList({
         emailAddress: [data.email],
-        password: data.password || "ApexLecturer@2026!",
-        firstName: data.firstName,
-        lastName: data.lastName,
-        publicMetadata: { role: "lecturer" },
       });
-      clerkUserId = clerkUser.id;
+      if (existing.data[0]) {
+        clerkUserId = existing.data[0].id;
+        await client.users.updateUser(clerkUserId, {
+          publicMetadata: { role: "lecturer" },
+        });
+      } else {
+        const clerkUser = await client.users.createUser({
+          username: cleanUsername,
+          emailAddress: [data.email],
+          password: data.password || "ApexLecturer@2026!",
+          skipPasswordChecks: true,
+          firstName: data.firstName,
+          lastName: data.lastName,
+          publicMetadata: { role: "lecturer" },
+        });
+        clerkUserId = clerkUser.id;
+      }
     }
 
     const created = await prisma.user.create({

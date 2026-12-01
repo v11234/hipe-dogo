@@ -98,43 +98,70 @@ export async function approveAdmission(input: {
       return { success: false, error: "Admission is already approved." };
     }
 
-    // Generate matriculation number from configurable pattern
+    // Generate unique matriculation number from configurable pattern
     const configSetting = await prisma.systemSetting.findUnique({
       where: { key: "academic_config" },
     });
     const pattern =
       (configSetting?.value as { matriculePattern?: string } | null)
-        ?.matriculePattern ?? "AIU-{YEAR}-{DEPT}-{SEQ}";
+        ?.matriculePattern ?? "HIPE-{YEAR}-{DEPT}-{SEQ}";
 
-    const studentCount = await prisma.student.count();
     const yearStr = admission.academicYear.name.slice(0, 4);
     const deptCode = admission.programme.department.code;
-    const seq = String(studentCount + 1).padStart(4, "0");
+    let seqNum = (await prisma.student.count()) + 1;
+    let matricule = input.customMatricule?.trim() || "";
 
-    const matricule =
-      input.customMatricule?.trim() ||
-      pattern
-        .replace("{YEAR}", yearStr)
-        .replace("{DEPT}", deptCode)
-        .replace("{SEQ}", seq);
+    if (!matricule) {
+      for (let attempt = 0; attempt < 50; attempt++) {
+        const seq = String(seqNum).padStart(4, "0");
+        const candidate = pattern
+          .replace("{YEAR}", yearStr)
+          .replace("{DEPT}", deptCode)
+          .replace("{SEQ}", seq);
+        const exists = await prisma.student.findUnique({
+          where: { matricule: candidate },
+          select: { id: true },
+        });
+        if (!exists) {
+          matricule = candidate;
+          break;
+        }
+        seqNum++;
+      }
+      if (!matricule) {
+        matricule = `HIPE-${yearStr}-${deptCode}-${Date.now().toString().slice(-5)}`;
+      }
+    }
 
-    const username = `${admission.firstName.toLowerCase()}.${admission.lastName.toLowerCase()}.${seq}`.replace(
-      /[^a-z0-9._-]/g,
-      ""
-    );
+    // Clerk usernames only allow letters, numbers, underscores, and hyphens (no dots!)
+    const rawUser = `${admission.firstName}_${admission.lastName}_${String(seqNum).padStart(4, "0")}`
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, "");
+    const username = rawUser.length >= 4 ? rawUser.slice(0, 40) : `stu_${Date.now()}`;
 
     let clerkUserId = `local_stu_${Date.now()}`;
     if (process.env.CLERK_SECRET_KEY) {
       const client = await clerkClient();
-      const clerkUser = await client.users.createUser({
-        username,
+      const existing = await client.users.getUserList({
         emailAddress: [admission.email],
-        password: input.initialPassword || "ApexStudent@2026!",
-        firstName: admission.firstName,
-        lastName: admission.lastName,
-        publicMetadata: { role: "student" },
       });
-      clerkUserId = clerkUser.id;
+      if (existing.data[0]) {
+        clerkUserId = existing.data[0].id;
+        await client.users.updateUser(clerkUserId, {
+          publicMetadata: { role: "student" },
+        });
+      } else {
+        const clerkUser = await client.users.createUser({
+          username,
+          emailAddress: [admission.email],
+          password: input.initialPassword || "ApexStudent@2026!",
+          skipPasswordChecks: true,
+          firstName: admission.firstName,
+          lastName: admission.lastName,
+          publicMetadata: { role: "student" },
+        });
+        clerkUserId = clerkUser.id;
+      }
     }
 
     const result = await prisma.$transaction(async (tx) => {
@@ -230,10 +257,18 @@ export async function approveAdmission(input: {
       data: { matricule: result.matricule },
       message: `Student admitted with matricule ${result.matricule}.`,
     };
-  } catch (err) {
+  } catch (err: unknown) {
+    console.error("[approveAdmission]", err);
+    const clerkErr = err as {
+      errors?: { longMessage?: string; message?: string }[];
+    };
+    const msg =
+      clerkErr?.errors?.[0]?.longMessage ||
+      clerkErr?.errors?.[0]?.message ||
+      (err instanceof Error ? err.message : "Failed to approve admission");
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to approve admission",
+      error: msg,
     };
   }
 }
