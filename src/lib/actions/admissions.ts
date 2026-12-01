@@ -164,33 +164,59 @@ export async function approveAdmission(input: {
       }
     }
 
+    // Guard: prevent overwriting an existing Admin or Lecturer account with the same email
+    const existingDbUser = await prisma.user.findUnique({
+      where: { id: clerkUserId },
+      include: { student: true },
+    });
+    if (existingDbUser && existingDbUser.role !== Role.STUDENT) {
+      return {
+        success: false,
+        error: `Email "${admission.email}" already belongs to an existing ${existingDbUser.role} account. Use a different email for this student.`,
+      };
+    }
+
     const result = await prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: {
+      const user = await tx.user.upsert({
+        where: { id: clerkUserId },
+        update: {
+          role: Role.STUDENT,
+          isActive: true,
+        },
+        create: {
           id: clerkUserId,
           username,
           email: admission.email,
           role: Role.STUDENT,
-          student: {
-            create: {
-              matricule,
-              firstName: admission.firstName,
-              lastName: admission.lastName,
-              email: admission.email,
-              phone: admission.phone,
-              address: admission.address,
-              sex: admission.sex,
-              dob: admission.dob,
-              programmeId: admission.programmeId,
-              currentLevelId: admission.levelId,
-              admissionYearId: admission.academicYearId,
-            },
-          },
         },
-        include: { student: true },
       });
 
-      const student = user.student!;
+      const student = await tx.student.upsert({
+        where: { userId: user.id },
+        update: {
+          firstName: admission.firstName,
+          lastName: admission.lastName,
+          phone: admission.phone,
+          address: admission.address,
+          programmeId: admission.programmeId,
+          currentLevelId: admission.levelId,
+          admissionYearId: admission.academicYearId,
+        },
+        create: {
+          userId: user.id,
+          matricule,
+          firstName: admission.firstName,
+          lastName: admission.lastName,
+          email: admission.email,
+          phone: admission.phone,
+          address: admission.address,
+          sex: admission.sex,
+          dob: admission.dob,
+          programmeId: admission.programmeId,
+          currentLevelId: admission.levelId,
+          admissionYearId: admission.academicYearId,
+        },
+      });
 
       // Compute applicable mandatory fees for initial fee account
       const applicableFees = await tx.feeStructure.findMany({
@@ -209,17 +235,26 @@ export async function approveAdmission(input: {
         where: { academicYearId: admission.academicYearId, isCurrent: true },
       });
 
-      await tx.studentFeeAccount.create({
-        data: {
+      const existingFeeAcc = await tx.studentFeeAccount.findFirst({
+        where: {
           studentId: student.id,
           academicYearId: admission.academicYearId,
           semesterId: currentSem?.id ?? null,
-          totalBilled,
-          totalDiscount: 0,
-          totalPaid: 0,
-          balance: totalBilled,
         },
       });
+      if (!existingFeeAcc) {
+        await tx.studentFeeAccount.create({
+          data: {
+            studentId: student.id,
+            academicYearId: admission.academicYearId,
+            semesterId: currentSem?.id ?? null,
+            totalBilled,
+            totalDiscount: 0,
+            totalPaid: 0,
+            balance: totalBilled,
+          },
+        });
+      }
 
       await tx.admission.update({
         where: { id: admission.id },
@@ -231,7 +266,7 @@ export async function approveAdmission(input: {
         },
       });
 
-      return { userId: user.id, studentId: student.id, matricule };
+      return { userId: user.id, studentId: student.id, matricule: student.matricule };
     });
 
     await sendNotification({
