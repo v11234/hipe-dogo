@@ -154,7 +154,7 @@ export async function approveAdmission(input: {
         const clerkUser = await client.users.createUser({
           username,
           emailAddress: [admission.email],
-          password: input.initialPassword || "ApexStudent@2026!",
+          password: input.initialPassword || "Hipe@2026",
           skipPasswordChecks: true,
           firstName: admission.firstName,
           lastName: admission.lastName,

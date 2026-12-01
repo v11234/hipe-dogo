@@ -92,7 +92,7 @@ export async function saveLecturer(
         const clerkUser = await client.users.createUser({
           username: cleanUsername,
           emailAddress: [data.email],
-          password: data.password || "HipeLecturer@2026!",
+          password: data.password || "Hipe@2026",
           skipPasswordChecks: true,
           firstName: data.firstName,
           lastName: data.lastName,

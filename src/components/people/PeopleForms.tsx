@@ -103,7 +103,7 @@ export function CreateLecturerButton({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="password">Initial Password</Label>
-              <Input id="password" name="password" type="password" defaultValue="HipeLecturer@2026!" />
+              <Input id="password" name="password" type="password" defaultValue="Hipe@2026" />
             </div>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -682,7 +682,7 @@ export function ResetPasswordButton({
               type="text"
               minLength={8}
               required
-              placeholder="e.g. HipeReset@2026!"
+              placeholder="e.g. Hipe@2026"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
