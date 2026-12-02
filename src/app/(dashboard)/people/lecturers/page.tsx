@@ -14,17 +14,35 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SearchInput } from "@/components/SearchInput";
 import {
   CreateLecturerButton,
   EditLecturerButton,
   DeleteLecturerBtn,
 } from "@/components/people/PeopleForms";
 
-export default async function LecturersPage() {
+export default async function LecturersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   await requireRole([Role.ADMIN]);
+  const sp = await searchParams;
+  const q = (sp.q || "").trim();
 
   const [lecturers, departments] = await Promise.all([
     prisma.lecturer.findMany({
+      where: q
+        ? {
+            OR: [
+              { firstName: { contains: q, mode: "insensitive" } },
+              { lastName: { contains: q, mode: "insensitive" } },
+              { staffId: { contains: q, mode: "insensitive" } },
+              { email: { contains: q, mode: "insensitive" } },
+              { specialization: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : undefined,
       include: {
         user: true,
         department: true,
@@ -42,6 +60,8 @@ export default async function LecturersPage() {
         description="Click any lecturer to view their full profile, assigned courses, and lecture timetable, or edit inline."
         actions={<CreateLecturerButton departments={departments} />}
       />
+
+      <SearchInput placeholder="Search by name, Staff ID, email, or specialization..." />
 
       <DataTable>
         <TableHeader>

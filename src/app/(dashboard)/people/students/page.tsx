@@ -14,13 +14,30 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SearchInput } from "@/components/SearchInput";
 import { EditStudentButton } from "@/components/people/PeopleForms";
 
-export default async function StudentsPage() {
+export default async function StudentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   await requireRole([Role.ADMIN]);
+  const sp = await searchParams;
+  const q = (sp.q || "").trim();
 
   const [students, programmes, levels] = await Promise.all([
     prisma.student.findMany({
+      where: q
+        ? {
+            OR: [
+              { firstName: { contains: q, mode: "insensitive" } },
+              { lastName: { contains: q, mode: "insensitive" } },
+              { matricule: { contains: q, mode: "insensitive" } },
+              { email: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : undefined,
       include: {
         programme: { include: { department: true } },
         currentLevel: true,
@@ -43,6 +60,8 @@ export default async function StudentsPage() {
           </Button>
         }
       />
+
+      <SearchInput placeholder="Search by name, matricule, or email..." />
 
       <DataTable>
         <TableHeader>

@@ -6,6 +6,7 @@ import prisma from "@/lib/prisma";
 import { AuthContext } from "@/lib/auth";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { MobileNav } from "@/components/MobileNav";
+import { GlobalSearch } from "@/components/GlobalSearch";
 import { Badge } from "@/components/ui/badge";
 
 export default async function Navbar({ ctx }: { ctx: AuthContext }) {
@@ -48,17 +49,21 @@ export default async function Navbar({ ctx }: { ctx: AuthContext }) {
           />
         </Link>
         {currentSemester ? (
-          <div className="hidden items-center gap-2 truncate rounded-full border bg-muted/60 px-3 py-1 text-xs font-medium text-foreground md:flex">
+          <div className="hidden items-center gap-2 truncate rounded-full border bg-muted/60 px-3 py-1 text-xs font-medium text-foreground xl:flex">
             <Calendar className="h-3.5 w-3.5 shrink-0 text-primary" />
             <span className="truncate">
               {currentSemester.academicYear.name} &middot; {currentSemester.name}
             </span>
           </div>
         ) : (
-          <span className="hidden text-xs text-muted-foreground md:inline">
+          <span className="hidden text-xs text-muted-foreground xl:inline">
             No active academic session
           </span>
         )}
+      </div>
+
+      <div className="flex flex-1 justify-center px-2">
+        <GlobalSearch />
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">

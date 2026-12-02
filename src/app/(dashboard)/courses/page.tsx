@@ -5,15 +5,31 @@ import { PageHeader } from "@/components/ui/page-header";
 import { DataTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SearchInput } from "@/components/SearchInput";
 import { CreateCourseButton, DeleteCourseBtn } from "@/components/courses/CourseForms";
 
-export default async function CoursesPage() {
+export default async function CoursesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   const ctx = await requireAuth();
+  const sp = await searchParams;
+  const q = (sp.q || "").trim();
 
-  const whereClause =
-    ctx.role === Role.LECTURER && ctx.lecturerId
+  const whereClause = {
+    ...(ctx.role === Role.LECTURER && ctx.lecturerId
       ? { allocations: { some: { lecturerId: ctx.lecturerId } } }
-      : {};
+      : {}),
+    ...(q
+      ? {
+          OR: [
+            { code: { contains: q, mode: "insensitive" as const } },
+            { title: { contains: q, mode: "insensitive" as const } },
+          ],
+        }
+      : {}),
+  };
 
   const [courses, departments, programmes, levels] = await Promise.all([
     prisma.course.findMany({
@@ -46,6 +62,8 @@ export default async function CoursesPage() {
           ) : undefined
         }
       />
+
+      <SearchInput placeholder="Search courses by code or title..." />
 
       {courses.length === 0 ? (
         <EmptyState title="No courses available" description="No courses match your scope yet." />
