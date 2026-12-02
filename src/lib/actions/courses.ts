@@ -33,6 +33,17 @@ export async function saveCourse(
       return { success: false, error: "A course cannot be a prerequisite of itself." };
     }
 
+    const existingCourse = await prisma.course.findUnique({
+      where: { code: data.code },
+      select: { id: true },
+    });
+    if (existingCourse && existingCourse.id !== data.id) {
+      return {
+        success: false,
+        error: `Course code "${data.code}" already exists.`,
+      };
+    }
+
     const record = await prisma.$transaction(async (tx) => {
       const course = data.id
         ? await tx.course.update({
@@ -133,6 +144,29 @@ export async function createCourseAllocation(
     const ctx = await requireAdminPermission(AdminPermission.MANAGE_ACADEMICS);
     const data = allocationSchema.parse(input);
 
+    const existing = await prisma.courseAllocation.findUnique({
+      where: {
+        courseId_lecturerId_semesterId: {
+          courseId: data.courseId,
+          lecturerId: data.lecturerId,
+          semesterId: data.semesterId,
+        },
+      },
+      include: {
+        course: { select: { code: true, title: true } },
+        lecturer: { select: { firstName: true, lastName: true, title: true } },
+        semester: { select: { name: true } },
+      },
+    });
+
+    if (existing) {
+      const lecName = `${existing.lecturer.title ?? ""} ${existing.lecturer.firstName} ${existing.lecturer.lastName}`.trim();
+      return {
+        success: false,
+        error: `${lecName} is already assigned to ${existing.course.code} for ${existing.semester.name}.`,
+      };
+    }
+
     const allocation = await prisma.courseAllocation.create({
       data,
     });
@@ -151,7 +185,14 @@ export async function createCourseAllocation(
       data: { id: allocation.id },
       message: "Lecturer assigned to course.",
     };
-  } catch (err) {
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    if (code === "P2002") {
+      return {
+        success: false,
+        error: "This lecturer is already assigned to this course for the selected semester.",
+      };
+    }
     return {
       success: false,
       error: err instanceof Error ? err.message : "Failed to allocate course",
