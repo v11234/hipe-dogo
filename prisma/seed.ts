@@ -237,12 +237,12 @@ async function main() {
 
   // 7. Users (Super Admin, Lecturers, Students)
   const adminUser = await prisma.user.upsert({
-    where: { email: "admin@aiu.edu.cm" },
+    where: { email: "ndipmunk@gmail.com" },
     update: {},
     create: {
       id: "seed_admin_1",
-      username: "admin",
-      email: "admin@aiu.edu.cm",
+      username: "admin venick",
+      email: "ndipmunk@gmail.com",
       role: Role.ADMIN,
       adminProfile: {
         create: {
@@ -255,6 +255,7 @@ async function main() {
       },
     },
   });
+
 
   const lec1User = await prisma.user.upsert({
     where: { email: "s.tchoua@aiu.edu.cm" },

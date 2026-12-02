@@ -37,9 +37,9 @@ const TEST_USERS = [
   {
     role: "admin" as const,
     prismaRole: Role.ADMIN,
-    username: "ums_admin",
-    email: "admin@aiu.edu.cm",
-    password: "ApexAdmin@2026!#",
+    username: "venick",
+    email: "ndipmunk@gmail.com",
+    password: "hipeuniversity@2026",
     firstName: "University",
     lastName: "Administrator",
   },
