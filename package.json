@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "next lint",
     "test": "vitest run",
-    "seed:clerk": "ts-node -P prisma/tsconfig.seed.json prisma/seed-clerk.ts"
+    "seed:clerk": "ts-node -P prisma/tsconfig.seed.json prisma/seed-clerk.ts",
+    "sync:clerk": "ts-node -P prisma/tsconfig.seed.json prisma/sync-clerk-prod.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.10.10",
