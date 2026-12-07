@@ -7,6 +7,7 @@ import {
   AdminPermission,
   AdmissionStatus,
   NotificationType,
+  Prisma,
   Role,
   UserSex,
 } from "@prisma/client";
@@ -15,6 +16,34 @@ import { requireAdminPermission } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import { sendNotification } from "@/lib/notifications";
 import { ActionResult } from "@/lib/types";
+
+function formatAdmissionError(err: unknown, fallback: string): string {
+  if (err instanceof z.ZodError) {
+    return err.issues[0]?.message || "Please check all required admission fields.";
+  }
+  if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+    const target = Array.isArray(err.meta?.target)
+      ? err.meta.target.join(", ")
+      : String(err.meta?.target || "");
+    if (target.includes("email")) {
+      return "An account with this email address already exists. Please use a different email.";
+    }
+    if (target.includes("username")) {
+      return "This username is already in use. Please try approving again or use a different email.";
+    }
+    if (target.includes("matricule")) {
+      return "This matriculation number is already assigned to another student.";
+    }
+    return `A record with this unique value (${target || "field"}) already exists.`;
+  }
+  const clerkErr = err as {
+    errors?: { longMessage?: string; message?: string }[];
+  };
+  if (clerkErr?.errors?.[0]?.longMessage || clerkErr?.errors?.[0]?.message) {
+    return clerkErr.errors[0].longMessage || clerkErr.errors[0].message || fallback;
+  }
+  return err instanceof Error ? err.message : fallback;
+}
 
 const admissionSchema = z.object({
   firstName: z.string().trim().min(2),
@@ -36,6 +65,18 @@ export async function createAdmission(
   try {
     const ctx = await requireAdminPermission(AdminPermission.MANAGE_ADMISSIONS);
     const data = admissionSchema.parse(input);
+
+    const existingUserWithEmail = await prisma.user.findFirst({
+      where: { email: { equals: data.email, mode: "insensitive" } },
+      select: { id: true, role: true },
+    });
+    if (existingUserWithEmail) {
+      return {
+        success: false,
+        error: `The email "${data.email}" is already registered to an existing ${existingUserWithEmail.role} account. Please use a different email.`,
+      };
+    }
+
     const count = await prisma.admission.count();
     const applicationNo = `APP-${new Date().getFullYear()}-${String(count + 1).padStart(4, "0")}`;
 
@@ -73,7 +114,7 @@ export async function createAdmission(
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to create admission",
+      error: formatAdmissionError(err, "Failed to create admission"),
     };
   }
 }
@@ -164,15 +205,28 @@ export async function approveAdmission(input: {
       }
     }
 
-    // Guard: prevent overwriting an existing Admin or Lecturer account with the same email
-    const existingDbUser = await prisma.user.findUnique({
-      where: { id: clerkUserId },
-      include: { student: true },
-    });
-    if (existingDbUser && existingDbUser.role !== Role.STUDENT) {
+    // Guard: prevent overwriting or colliding with an existing DB user by ID or email
+    const [existingDbUserById, existingDbUserByEmail] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: clerkUserId },
+        include: { student: true },
+      }),
+      prisma.user.findFirst({
+        where: { email: { equals: admission.email, mode: "insensitive" } },
+        include: { student: true },
+      }),
+    ]);
+
+    if (existingDbUserById && existingDbUserById.role !== Role.STUDENT) {
       return {
         success: false,
-        error: `Email "${admission.email}" already belongs to an existing ${existingDbUser.role} account. Use a different email for this student.`,
+        error: `Email "${admission.email}" already belongs to an existing ${existingDbUserById.role} account. Use a different email for this student.`,
+      };
+    }
+    if (existingDbUserByEmail && existingDbUserByEmail.id !== clerkUserId) {
+      return {
+        success: false,
+        error: `Email "${admission.email}" is already registered to another ${existingDbUserByEmail.role} account in the system. Please use a different email address.`,
       };
     }
 
@@ -294,16 +348,9 @@ export async function approveAdmission(input: {
     };
   } catch (err: unknown) {
     console.error("[approveAdmission]", err);
-    const clerkErr = err as {
-      errors?: { longMessage?: string; message?: string }[];
-    };
-    const msg =
-      clerkErr?.errors?.[0]?.longMessage ||
-      clerkErr?.errors?.[0]?.message ||
-      (err instanceof Error ? err.message : "Failed to approve admission");
     return {
       success: false,
-      error: msg,
+      error: formatAdmissionError(err, "Failed to approve admission"),
     };
   }
 }

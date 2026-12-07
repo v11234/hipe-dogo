@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   AcademicStatus,
   AdminPermission,
+  Prisma,
   Role,
   UserSex,
 } from "@prisma/client";
@@ -13,6 +14,37 @@ import prisma from "@/lib/prisma";
 import { requireAdminPermission, requireAuth } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import { ActionResult } from "@/lib/types";
+
+function formatActionError(err: unknown, fallback: string): string {
+  if (err instanceof z.ZodError) {
+    return err.issues[0]?.message || "Please check all required fields.";
+  }
+  if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+    const target = Array.isArray(err.meta?.target)
+      ? err.meta.target.join(", ")
+      : String(err.meta?.target || "");
+    if (target.includes("email")) {
+      return "An account with this email address already exists. Please use a different email.";
+    }
+    if (target.includes("username")) {
+      return "This username is already taken. Please choose a different username.";
+    }
+    if (target.includes("matricule")) {
+      return "This matriculation number is already assigned to another student.";
+    }
+    if (target.includes("staffId")) {
+      return "This Staff ID is already assigned to another lecturer.";
+    }
+    return `A record with this unique value (${target || "field"}) already exists.`;
+  }
+  const clerkErr = err as {
+    errors?: { longMessage?: string; message?: string }[];
+  };
+  if (clerkErr?.errors?.[0]?.longMessage || clerkErr?.errors?.[0]?.message) {
+    return clerkErr.errors[0].longMessage || clerkErr.errors[0].message || fallback;
+  }
+  return err instanceof Error ? err.message : fallback;
+}
 
 const lecturerSchema = z.object({
   id: z.string().optional(),
@@ -64,15 +96,25 @@ export async function saveLecturer(
     }
 
     // Pre-check duplicates in Neon DB for clear messages before calling Clerk
-    const [existingStaff, existingEmail] = await Promise.all([
+    const [existingStaff, existingLecturerEmail, existingUserEmail] = await Promise.all([
       prisma.lecturer.findUnique({ where: { staffId: data.staffId }, select: { id: true } }),
       prisma.lecturer.findUnique({ where: { email: data.email }, select: { id: true } }),
+      prisma.user.findFirst({
+        where: { email: { equals: data.email, mode: "insensitive" } },
+        select: { id: true, role: true },
+      }),
     ]);
     if (existingStaff) {
       return { success: false, error: `Staff ID "${data.staffId}" is already assigned to another lecturer.` };
     }
-    if (existingEmail) {
+    if (existingLecturerEmail) {
       return { success: false, error: `A lecturer with email "${data.email}" already exists.` };
+    }
+    if (existingUserEmail) {
+      return {
+        success: false,
+        error: `The email "${data.email}" is already registered to an existing ${existingUserEmail.role} account. Please use a different email.`,
+      };
     }
 
     // Create or link Clerk user (sanitize username: Clerk only allows a-z, 0-9, _, -)
@@ -174,22 +216,9 @@ export async function saveLecturer(
     };
   } catch (err: unknown) {
     console.error("[saveLecturer]", err);
-    if (err instanceof z.ZodError) {
-      return {
-        success: false,
-        error: err.issues[0]?.message || "Please check all required lecturer fields.",
-      };
-    }
-    const clerkErr = err as {
-      errors?: { longMessage?: string; message?: string }[];
-    };
-    const msg =
-      clerkErr?.errors?.[0]?.longMessage ||
-      clerkErr?.errors?.[0]?.message ||
-      (err instanceof Error ? err.message : "Failed to save lecturer");
     return {
       success: false,
-      error: msg,
+      error: formatActionError(err, "Failed to save lecturer"),
     };
   }
 }
@@ -270,7 +299,51 @@ export async function updateStudent(
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to update student",
+      error: formatActionError(err, "Failed to update student"),
+    };
+  }
+}
+
+export async function deleteStudent(id: string): Promise<ActionResult> {
+  try {
+    const ctx = await requireAdminPermission(AdminPermission.MANAGE_USERS);
+    const student = await prisma.student.findUnique({ where: { id } });
+    if (!student) return { success: false, error: "Student not found." };
+
+    await prisma.user.delete({ where: { id: student.userId } });
+
+    if (
+      process.env.CLERK_SECRET_KEY &&
+      !student.userId.startsWith("seed_") &&
+      !student.userId.startsWith("local_")
+    ) {
+      const client = await clerkClient();
+      await client.users.deleteUser(student.userId).catch(() => {});
+    }
+
+    await logAuditEvent({
+      actorId: ctx.userId,
+      action: "DELETE_STUDENT",
+      entityType: "Student",
+      entityId: id,
+      metadata: {
+        matricule: student.matricule,
+        email: student.email,
+        name: `${student.firstName} ${student.lastName}`,
+      },
+    });
+
+    revalidatePath("/people/students");
+    revalidatePath("/people/admissions");
+    return {
+      success: true,
+      message: `Student ${student.firstName} ${student.lastName} (${student.matricule}) deleted.`,
+    };
+  } catch (err) {
+    console.error("[deleteStudent]", err);
+    return {
+      success: false,
+      error: formatActionError(err, "Failed to delete student"),
     };
   }
 }

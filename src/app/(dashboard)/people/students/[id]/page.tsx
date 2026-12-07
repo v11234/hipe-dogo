@@ -19,6 +19,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
+  DeleteStudentBtn,
   EditStudentButton,
   ResetPasswordButton,
 } from "@/components/people/PeopleForms";
@@ -120,6 +121,11 @@ export default async function StudentDetailPage({
                 Transcript PDF
               </a>
             </Button>
+            <DeleteStudentBtn
+              id={student.id}
+              studentName={`${student.firstName} ${student.lastName}`}
+              redirectTo="/people/students"
+            />
           </>
         }
       />

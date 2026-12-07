@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { AcademicStatus, AdminPermission, UserSex } from "@prisma/client";
-import { Check, KeyRound, Pencil, X } from "lucide-react";
+import { Check, KeyRound, Pencil, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,6 +21,7 @@ import {
   saveLecturer,
   deleteLecturer,
   updateStudent,
+  deleteStudent,
   updateAdminPermissions,
   resetUserPassword,
 } from "@/lib/actions/people";
@@ -152,6 +153,55 @@ export function CreateLecturerButton({
 
 export function DeleteLecturerBtn({ id }: { id: string }) {
   return <DeleteActionButton onDelete={() => deleteLecturer(id)} />;
+}
+
+export function DeleteStudentBtn({
+  id,
+  studentName,
+  redirectTo,
+}: {
+  id: string;
+  studentName?: string;
+  redirectTo?: string;
+}) {
+  const router = useRouter();
+  const [loading, setLoading] = React.useState(false);
+
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      disabled={loading}
+      title={studentName ? `Delete ${studentName}` : "Delete Student"}
+      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+      onClick={async () => {
+        const label = studentName ? `"${studentName}"` : "this student";
+        if (
+          !confirm(
+            `Are you sure you want to delete ${label}? This permanently removes their account, registrations, results, and fee records.`
+          )
+        ) {
+          return;
+        }
+        setLoading(true);
+        const res = await deleteStudent(id);
+        setLoading(false);
+        if (res.success) {
+          toast.success(res.message || "Student deleted.");
+          if (redirectTo) {
+            router.push(redirectTo);
+          }
+          router.refresh();
+        } else {
+          toast.error(res.error);
+        }
+      }}
+    >
+      <Trash2 className="h-3.5 w-3.5" />
+      {redirectTo ? "Delete" : null}
+    </Button>
+  );
 }
 
 export function EditLecturerButton({

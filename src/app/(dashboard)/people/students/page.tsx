@@ -15,7 +15,10 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/SearchInput";
-import { EditStudentButton } from "@/components/people/PeopleForms";
+import {
+  DeleteStudentBtn,
+  EditStudentButton,
+} from "@/components/people/PeopleForms";
 
 export default async function StudentsPage({
   searchParams,
@@ -134,6 +137,10 @@ export default async function StudentsPage({
                       PDF
                     </a>
                   </Button>
+                  <DeleteStudentBtn
+                    id={s.id}
+                    studentName={`${s.firstName} ${s.lastName}`}
+                  />
                 </div>
               </TableCell>
             </TableRow>
