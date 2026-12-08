@@ -48,8 +48,8 @@ function buildNeonUrl() {
   if (!raw) return undefined;
   const sep = raw.includes("?") ? "&" : "?";
   const extras: string[] = [];
-  if (!raw.includes("connect_timeout=")) extras.push("connect_timeout=30");
-  if (!raw.includes("pool_timeout=")) extras.push("pool_timeout=30");
+  if (!raw.includes("connect_timeout=")) extras.push("connect_timeout=60");
+  if (!raw.includes("pool_timeout=")) extras.push("pool_timeout=60");
   return extras.length ? `${raw}${sep}${extras.join("&")}` : raw;
 }
 
@@ -287,85 +287,95 @@ async function main() {
   const levelByCode = new Map(levels.map((l) => [l.code, l]));
   const deptByCode = new Map(departments.map((d) => [d.code, d]));
 
-  // 3. Batch-insert 30 Lecturers per Department (2 queries total!)
-  const userRows: { id: string; username: string; email: string; role: Role; isActive: boolean }[] = [];
-  const lecRows: {
-    userId: string;
-    staffId: string;
-    firstName: string;
-    lastName: string;
-    email: string;
-    phone: string;
-    address: string;
-    sex: UserSex;
-    title: string;
-    specialization: string;
-    departmentId: string;
-  }[] = [];
+  // 3. Batch-insert 30 Lecturers per Department (skip if already seeded!)
+  const existingLecCount = await prisma.lecturer.count();
+  if (existingLecCount < departments.length * 30) {
+    const userRows: { id: string; username: string; email: string; role: Role; isActive: boolean }[] = [];
+    const lecRows: {
+      userId: string;
+      staffId: string;
+      firstName: string;
+      lastName: string;
+      email: string;
+      phone: string;
+      address: string;
+      sex: UserSex;
+      title: string;
+      specialization: string;
+      departmentId: string;
+    }[] = [];
 
-  for (let dIdx = 0; dIdx < departments.length; dIdx++) {
-    const dept = departments[dIdx];
-    const specs = SPECIALIZATIONS[dept.code] || [
-      `${dept.name} Theory & Practice`,
-      `Applied ${dept.name}`,
-      `Advanced Research in ${dept.name}`,
-    ];
-    for (let i = 1; i <= 30; i++) {
-      const idx = dIdx * 100 + i;
-      const isFemale = i % 3 === 0;
-      const firstName = isFemale
-        ? FIRST_NAMES_FEMALE[(idx - 1) % FIRST_NAMES_FEMALE.length]
-        : FIRST_NAMES_MALE[(idx - 1) % FIRST_NAMES_MALE.length];
-      const lastName = LAST_NAMES[(idx * 7 + dIdx * 11) % LAST_NAMES.length];
-      const padded = String(i).padStart(3, "0");
-      const staffId = `HIPE-LEC-${dept.code}-${padded}`;
-      const username = `lec_${dept.code.toLowerCase()}_${padded}`;
-      const email = `${username}@hipe.edu.cm`;
-      const userId = `seed_lec_${dept.code.toLowerCase()}_${padded}`;
+    for (let dIdx = 0; dIdx < departments.length; dIdx++) {
+      const dept = departments[dIdx];
+      const specs = SPECIALIZATIONS[dept.code] || [
+        `${dept.name} Theory & Practice`,
+        `Applied ${dept.name}`,
+        `Advanced Research in ${dept.name}`,
+      ];
+      for (let i = 1; i <= 30; i++) {
+        const idx = dIdx * 100 + i;
+        const isFemale = i % 3 === 0;
+        const firstName = isFemale
+          ? FIRST_NAMES_FEMALE[(idx - 1) % FIRST_NAMES_FEMALE.length]
+          : FIRST_NAMES_MALE[(idx - 1) % FIRST_NAMES_MALE.length];
+        const lastName = LAST_NAMES[(idx * 7 + dIdx * 11) % LAST_NAMES.length];
+        const padded = String(i).padStart(3, "0");
+        const staffId = `HIPE-LEC-${dept.code}-${padded}`;
+        const username = `lec_${dept.code.toLowerCase()}_${padded}`;
+        const email = `${username}@hipe.edu.cm`;
+        const userId = `seed_lec_${dept.code.toLowerCase()}_${padded}`;
 
-      userRows.push({ id: userId, username, email, role: Role.LECTURER, isActive: true });
-      lecRows.push({
-        userId,
-        staffId,
-        firstName,
-        lastName,
-        email,
-        phone: `+237 6${70 + (idx % 25)} ${String(100 + ((idx * 17) % 899))} ${String(100 + ((idx * 31) % 899))}`,
-        address: idx % 2 === 0 ? "Yaoundé, Cameroon" : "Douala, Cameroon",
-        sex: isFemale ? UserSex.FEMALE : UserSex.MALE,
-        title: TITLES[idx % TITLES.length],
-        specialization: specs[idx % specs.length],
-        departmentId: dept.id,
-      });
+        userRows.push({ id: userId, username, email, role: Role.LECTURER, isActive: true });
+        lecRows.push({
+          userId,
+          staffId,
+          firstName,
+          lastName,
+          email,
+          phone: `+237 6${70 + (idx % 25)} ${String(100 + ((idx * 17) % 899))} ${String(100 + ((idx * 31) % 899))}`,
+          address: idx % 2 === 0 ? "Yaoundé, Cameroon" : "Douala, Cameroon",
+          sex: isFemale ? UserSex.FEMALE : UserSex.MALE,
+          title: TITLES[idx % TITLES.length],
+          specialization: specs[idx % specs.length],
+          departmentId: dept.id,
+        });
+      }
     }
+
+    const uRes = await prisma.user.createMany({ data: userRows, skipDuplicates: true });
+    const lRes = await prisma.lecturer.createMany({ data: lecRows, skipDuplicates: true });
+    console.log(`[2/7] Lecturers batch inserted: +${lRes.count} (users +${uRes.count}) in ${Date.now() - t0}ms`);
+  } else {
+    console.log(`[2/7] Lecturers already seeded (${existingLecCount}), skipping in ${Date.now() - t0}ms`);
   }
 
-  const uRes = await prisma.user.createMany({ data: userRows, skipDuplicates: true });
-  const lRes = await prisma.lecturer.createMany({ data: lecRows, skipDuplicates: true });
-  console.log(`[2/7] Lecturers batch inserted: +${lRes.count} (users +${uRes.count}) in ${Date.now() - t0}ms`);
+  // 4. Batch-insert Courses (skip if already seeded!)
+  const existingCourseCount = await prisma.course.count();
+  if (existingCourseCount < COURSE_CATALOGUE.length) {
+    const courseRows = COURSE_CATALOGUE.map((tpl) => {
+      const dept = deptByCode.get(tpl.deptCode);
+      const level = levelByCode.get(tpl.levelCode);
+      if (!dept || !level) return null;
+      const prog = dept.programmes[0];
+      return {
+        code: tpl.code,
+        title: tpl.title,
+        description: `Core ${dept.name} course covering foundational and applied concepts in ${tpl.title}.`,
+        creditUnits: tpl.creditUnits,
+        courseType: tpl.courseType,
+        departmentId: dept.id,
+        programmeId: prog?.id || null,
+        levelId: level.id,
+        semesterType: SemesterType.FIRST,
+        isActive: true,
+      };
+    }).filter((x): x is NonNullable<typeof x> => x !== null);
 
-  // 4. Batch-insert Courses (1 query!)
-  const courseRows = COURSE_CATALOGUE.map((tpl) => {
-    const dept = deptByCode.get(tpl.deptCode);
-    const level = levelByCode.get(tpl.levelCode);
-    if (!dept || !level) return null;
-    const prog = dept.programmes[0];
-    return {
-      code: tpl.code,
-      title: tpl.title,
-      description: `Core ${dept.name} course covering foundational and applied concepts in ${tpl.title}.`,
-      creditUnits: tpl.creditUnits,
-      courseType: tpl.courseType,
-      departmentId: dept.id,
-      programmeId: prog?.id || null,
-      levelId: level.id,
-      semesterType: SemesterType.FIRST,
-      isActive: true,
-    };
-  }).filter((x): x is NonNullable<typeof x> => x !== null);
-
-  const cRes = await prisma.course.createMany({ data: courseRows, skipDuplicates: true });
-  console.log(`[3/7] Courses batch inserted: +${cRes.count} in ${Date.now() - t0}ms`);
+    const cRes = await prisma.course.createMany({ data: courseRows, skipDuplicates: true });
+    console.log(`[3/7] Courses batch inserted: +${cRes.count} in ${Date.now() - t0}ms`);
+  } else {
+    console.log(`[3/7] Courses already seeded (${existingCourseCount}), skipping in ${Date.now() - t0}ms`);
+  }
 
   // 5. Batch-insert CourseAllocations, Timetables, ExamTimetables, Materials, Assignments, AttendanceSessions
   const [allCourses, allLecturers, existingAllocs] = await Promise.all([
